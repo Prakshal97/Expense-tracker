@@ -74,9 +74,14 @@ router.post(
     let receiptUrl = null;
     let receiptPublicId = null;
     if (req.file) {
-      const result = await uploadReceipt(req.file.buffer, req.params.workspaceId);
-      receiptUrl = result.secure_url;
-      receiptPublicId = result.public_id;
+      try {
+        const result = await uploadReceipt(req.file.buffer, req.params.workspaceId);
+        receiptUrl = result.secure_url;
+        receiptPublicId = result.public_id;
+      } catch (uploadErr) {
+        console.error("Cloudinary upload failed:", uploadErr);
+        return res.status(502).json({ error: `Couldn't upload the receipt: ${uploadErr?.message || "upload service error"}` });
+      }
     }
 
     const id = nanoid();
