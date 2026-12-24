@@ -5,7 +5,7 @@ export function CashFlowChart({ transactions }) {
   const sorted = [...transactions].sort((a, b) => a.date.localeCompare(b.date));
   let running = 0;
   const points = sorted.map((t) => {
-    if (t.type === "contribution") running += t.amount;
+    if (t.type === "contribution" || t.type === "payment") running += t.amount;
     else running -= t.amount;
     return { date: t.date, cash: Math.round(running * 100) / 100 };
   });

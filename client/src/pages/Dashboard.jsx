@@ -1,4 +1,4 @@
-import { TrendingUp, TrendingDown, Receipt, AlertTriangle } from "lucide-react";
+import { TrendingUp, TrendingDown, Receipt, Wallet, AlertTriangle } from "lucide-react";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { money, fmtDate } from "../lib/format";
 import { fileUrl } from "../lib/api";
@@ -30,8 +30,9 @@ export default function Dashboard() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <StatTile label="Cash in account" value={money(calc.cashRemaining)} tone={calc.cashRemaining < 0 ? "bad" : "accent"} big />
+        <StatTile label="Client payments" value={money(calc.totalPayments)} tone="good" icon={Wallet} />
         <StatTile label="Total contributed" value={money(calc.totalContributed)} tone="good" icon={TrendingUp} />
         <StatTile label="Total withdrawn" value={money(calc.totalWithdrawn)} tone="bad" icon={TrendingDown} />
         <StatTile label="Total expenses" value={money(calc.totalExpenses)} tone="warn" icon={Receipt} />
@@ -51,6 +52,13 @@ export default function Dashboard() {
           )}
         </div>
       </div>
+
+      {Object.keys(calc.byClient).length > 0 && (
+        <div className="bg-surface border border-border rounded-2xl p-5 shadow-card">
+          <h3 className="font-display font-semibold mb-4">Revenue by client</h3>
+          <CategoryDonut byCategory={calc.byClient} />
+        </div>
+      )}
 
       <div>
         <h3 className="font-display font-semibold mb-3">Capital position by founder</h3>
@@ -125,12 +133,18 @@ function BarRow({ label, value, max, color }) {
 }
 
 function ActivityRow({ t, members }) {
-  const who = t.type === "expense" ? t.category : members.find((m) => m.id === t.memberUserId)?.name || "Removed founder";
-  const sign = t.type === "contribution" ? "+" : "\u2212";
-  const color = t.type === "contribution" ? "text-good" : t.type === "withdrawal" ? "text-bad" : "text-warn";
+  const who =
+    t.type === "expense"
+      ? t.category
+      : t.type === "payment"
+      ? t.clientName
+      : members.find((m) => m.id === t.memberUserId)?.name || "Removed founder";
+  const sign = t.type === "contribution" || t.type === "payment" ? "+" : "\u2212";
+  const color =
+    t.type === "contribution" || t.type === "payment" ? "text-good" : t.type === "withdrawal" ? "text-bad" : "text-warn";
   return (
     <div className="flex items-center gap-3 px-4 py-3">
-      {t.receiptUrl ? (
+      {t.receiptUrl && !/\.pdf($|\?)/i.test(t.receiptUrl) ? (
         <img src={fileUrl(t.receiptUrl)} alt="" className="w-9 h-9 rounded-lg object-cover border border-border shrink-0" />
       ) : (
         <div className="w-9 h-9 rounded-lg bg-surface2 flex items-center justify-center shrink-0 text-muted">

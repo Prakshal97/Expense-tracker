@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Camera, Receipt, X } from "lucide-react";
+import { Camera, Receipt, FileText, X } from "lucide-react";
 import Sheet from "./Sheet";
 import { Field, TextInput, Select, Button, SegmentedControl } from "./Field";
 import { useWorkspace, EXPENSE_CATEGORIES } from "../context/WorkspaceContext";
@@ -10,6 +10,7 @@ const TYPES = [
   { value: "contribution", label: "Contribution" },
   { value: "withdrawal", label: "Withdrawal" },
   { value: "expense", label: "Expense" },
+  { value: "payment", label: "Client payment" },
 ];
 
 export default function AddTransactionSheet({ open, onClose, defaultType }) {
@@ -18,8 +19,11 @@ export default function AddTransactionSheet({ open, onClose, defaultType }) {
   const fileRef = useRef(null);
 
   const [type, setType] = useState(defaultType || "contribution");
+  const unattributed = type === "expense" || type === "payment";
   const [memberUserId, setMemberUserId] = useState(members[0]?.id || "");
   const [category, setCategory] = useState(EXPENSE_CATEGORIES[0]);
+  const [clientName, setClientName] = useState("");
+  const [invoiceNumber, setInvoiceNumber] = useState("");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(todayISO());
   const [note, setNote] = useState("");
@@ -33,6 +37,8 @@ export default function AddTransactionSheet({ open, onClose, defaultType }) {
     setType(defaultType || "contribution");
     setMemberUserId(members[0]?.id || "");
     setCategory(EXPENSE_CATEGORIES[0]);
+    setClientName("");
+    setInvoiceNumber("");
     setAmount("");
     setDate(todayISO());
     setNote("");
@@ -51,20 +57,23 @@ export default function AddTransactionSheet({ open, onClose, defaultType }) {
     const f = e.target.files?.[0];
     if (!f) return;
     setReceipt(f);
-    setPreview(URL.createObjectURL(f));
+    setPreview(f.type === "application/pdf" ? "pdf" : URL.createObjectURL(f));
   }
 
   async function onSubmit(e) {
     e.preventDefault();
     setError("");
     if (!amount || Number(amount) <= 0) return setError("Enter an amount greater than 0.");
-    if (type !== "expense" && !memberUserId) return setError("Select who this is for.");
+    if (!unattributed && !memberUserId) return setError("Select who this is for.");
+    if (type === "payment" && !clientName.trim()) return setError("Enter who the payment was received from.");
     setSaving(true);
     try {
       await addTransaction({
         type,
-        memberUserId: type === "expense" ? undefined : memberUserId,
+        memberUserId: unattributed ? undefined : memberUserId,
         category: type === "expense" ? category : undefined,
+        clientName: type === "payment" ? clientName.trim() : undefined,
+        invoiceNumber: type === "payment" ? invoiceNumber.trim() : undefined,
         amount,
         date,
         note,
@@ -87,21 +96,30 @@ export default function AddTransactionSheet({ open, onClose, defaultType }) {
           <SegmentedControl options={TYPES} value={type} onChange={setType} className="w-full" />
         </Field>
 
-        {type !== "expense" ? (
+        {type === "expense" ? (
+          <Field label="Category">
+            <Select value={category} onChange={(e) => setCategory(e.target.value)}>
+              {EXPENSE_CATEGORIES.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </Select>
+          </Field>
+        ) : type === "payment" ? (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Received from">
+              <TextInput value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="Client / company name" required />
+            </Field>
+            <Field label="Invoice # (optional)">
+              <TextInput value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} placeholder="INV-1042" />
+            </Field>
+          </div>
+        ) : (
           <Field label="Founder">
             <Select value={memberUserId} onChange={(e) => setMemberUserId(e.target.value)} required>
               {members.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
                 </option>
-              ))}
-            </Select>
-          </Field>
-        ) : (
-          <Field label="Category">
-            <Select value={category} onChange={(e) => setCategory(e.target.value)}>
-              {EXPENSE_CATEGORIES.map((c) => (
-                <option key={c}>{c}</option>
               ))}
             </Select>
           </Field>
@@ -141,44 +159,61 @@ export default function AddTransactionSheet({ open, onClose, defaultType }) {
           </label>
         )}
 
-        <Field label="Receipt (optional)">
-          {preview ? (
-            <div className="relative inline-block">
-              <img src={preview} alt="Receipt preview" className="w-28 h-28 object-cover rounded-lg border border-border" />
-              <button
-                type="button"
-                onClick={() => {
-                  setReceipt(null);
-                  setPreview(null);
-                }}
-                className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-bad text-white flex items-center justify-center shadow-soft"
-                aria-label="Remove receipt"
-              >
-                <X size={13} />
-              </button>
-            </div>
-          ) : (
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="flex-1 flex flex-col items-center justify-center gap-1.5 border border-dashed border-border rounded-lg py-4 text-muted hover:border-accent hover:text-accent transition-colors"
-              >
-                <Receipt size={18} />
-                <span className="text-xs font-medium">Upload photo</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => fileRef.current?.setAttribute("capture", "environment") || fileRef.current?.click()}
-                className="flex-1 flex flex-col items-center justify-center gap-1.5 border border-dashed border-border rounded-lg py-4 text-muted hover:border-accent hover:text-accent transition-colors sm:hidden"
-              >
-                <Camera size={18} />
-                <span className="text-xs font-medium">Take photo</span>
-              </button>
-            </div>
-          )}
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFile} />
-        </Field>
+        {(type === "expense" || type === "payment") && (
+          <Field label={type === "payment" ? "Invoice (optional)" : "Receipt (optional)"}>
+            {preview ? (
+              <div className="relative inline-block">
+                {preview === "pdf" ? (
+                  <div className="w-28 h-28 rounded-lg border border-border flex flex-col items-center justify-center gap-1.5 text-muted bg-surface2">
+                    <FileText size={22} />
+                    <span className="text-[11px] font-medium px-2 truncate max-w-full">{receipt?.name}</span>
+                  </div>
+                ) : (
+                  <img src={preview} alt="Attachment preview" className="w-28 h-28 object-cover rounded-lg border border-border" />
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReceipt(null);
+                    setPreview(null);
+                  }}
+                  className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-bad text-white flex items-center justify-center shadow-soft"
+                  aria-label="Remove attachment"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  className="flex-1 flex flex-col items-center justify-center gap-1.5 border border-dashed border-border rounded-lg py-4 text-muted hover:border-accent hover:text-accent transition-colors"
+                >
+                  {type === "payment" ? <FileText size={18} /> : <Receipt size={18} />}
+                  <span className="text-xs font-medium">{type === "payment" ? "Upload invoice" : "Upload photo"}</span>
+                </button>
+                {type === "expense" && (
+                  <button
+                    type="button"
+                    onClick={() => fileRef.current?.setAttribute("capture", "environment") || fileRef.current?.click()}
+                    className="flex-1 flex flex-col items-center justify-center gap-1.5 border border-dashed border-border rounded-lg py-4 text-muted hover:border-accent hover:text-accent transition-colors sm:hidden"
+                  >
+                    <Camera size={18} />
+                    <span className="text-xs font-medium">Take photo</span>
+                  </button>
+                )}
+              </div>
+            )}
+            <input
+              ref={fileRef}
+              type="file"
+              accept={type === "payment" ? "image/*,application/pdf" : "image/*"}
+              className="hidden"
+              onChange={onFile}
+            />
+          </Field>
+        )}
 
         {error && <p className="text-bad text-sm mb-3">{error}</p>}
 

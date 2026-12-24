@@ -43,13 +43,13 @@ export function Button({ variant = "primary", size = "md", className = "", ...pr
 
 export function SegmentedControl({ options, value, onChange, className = "" }) {
   return (
-    <div className={`inline-flex rounded-lg border border-border overflow-hidden bg-surface ${className}`}>
+    <div className={`flex flex-wrap rounded-lg border border-border overflow-hidden bg-surface ${className}`}>
       {options.map((opt) => (
         <button
           key={opt.value}
           type="button"
           onClick={() => onChange(opt.value)}
-          className={`px-3.5 py-2 text-sm font-medium transition-colors border-r border-border last:border-r-0 ${
+          className={`flex-1 min-w-fit whitespace-nowrap px-3 py-2 text-sm font-medium transition-colors border-r border-b border-border last:border-r-0 ${
             value === opt.value ? "bg-accent text-accentInk" : "text-muted hover:text-ink"
           }`}
         >

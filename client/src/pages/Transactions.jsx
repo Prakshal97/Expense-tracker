@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Receipt, Trash2, Repeat, Search } from "lucide-react";
+import { Receipt, FileText, Trash2, Repeat, Search } from "lucide-react";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { money, fmtDate } from "../lib/format";
 import { fileUrl } from "../lib/api";
@@ -13,6 +13,7 @@ const FILTERS = [
   { value: "contribution", label: "Contributions" },
   { value: "withdrawal", label: "Withdrawals" },
   { value: "expense", label: "Expenses" },
+  { value: "payment", label: "Payments" },
 ];
 
 export default function Transactions() {
@@ -27,7 +28,7 @@ export default function Transactions() {
     return transactions.filter((t) => {
       if (filter !== "all" && t.type !== filter) return false;
       if (!q) return true;
-      const who = t.type === "expense" ? t.category : members.find((m) => m.id === t.memberUserId)?.name;
+      const who = t.type === "expense" ? t.category : t.type === "payment" ? t.clientName : members.find((m) => m.id === t.memberUserId)?.name;
       return (t.note || "").toLowerCase().includes(q) || (who || "").toLowerCase().includes(q);
     });
   }, [transactions, filter, search, members]);
@@ -88,21 +89,34 @@ export default function Transactions() {
 }
 
 function Row({ t, members, onDelete, onView }) {
-  const who = t.type === "expense" ? t.category : members.find((m) => m.id === t.memberUserId)?.name || "Removed founder";
-  const sign = t.type === "contribution" ? "+" : "\u2212";
+  const who =
+    t.type === "expense"
+      ? t.category
+      : t.type === "payment"
+      ? t.clientName + (t.invoiceNumber ? ` \u00b7 ${t.invoiceNumber}` : "")
+      : members.find((m) => m.id === t.memberUserId)?.name || "Removed founder";
+  const sign = t.type === "contribution" || t.type === "payment" ? "+" : "\u2212";
   const pillClass =
-    t.type === "contribution"
+    t.type === "contribution" || t.type === "payment"
       ? "bg-good/10 text-good"
       : t.type === "withdrawal"
       ? "bg-bad/10 text-bad"
       : "bg-warn/10 text-warn";
-  const amtClass = t.type === "contribution" ? "text-good" : t.type === "withdrawal" ? "text-bad" : "text-warn";
+  const amtClass =
+    t.type === "contribution" || t.type === "payment" ? "text-good" : t.type === "withdrawal" ? "text-bad" : "text-warn";
+  const isPdf = t.receiptResourceType === "raw" || /\.pdf($|\?)/i.test(t.receiptUrl || "");
 
   return (
     <div className="flex items-center gap-3 px-4 py-3 group">
       {t.receiptUrl ? (
         <button onClick={onView} className="shrink-0">
-          <img src={fileUrl(t.receiptUrl)} alt="Receipt" className="w-10 h-10 rounded-lg object-cover border border-border" />
+          {isPdf ? (
+            <div className="w-10 h-10 rounded-lg bg-surface2 border border-border flex items-center justify-center text-muted">
+              <FileText size={16} />
+            </div>
+          ) : (
+            <img src={fileUrl(t.receiptUrl)} alt="Attachment" className="w-10 h-10 rounded-lg object-cover border border-border" />
+          )}
         </button>
       ) : (
         <div className="w-10 h-10 rounded-lg bg-surface2 flex items-center justify-center shrink-0 text-muted">

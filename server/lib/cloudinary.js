@@ -13,14 +13,14 @@ export const cloudinaryConfigured = Boolean(
 export function uploadReceipt(buffer, workspaceId) {
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
-      { folder: `founder-ledger/${workspaceId}`, resource_type: "image" },
+      { folder: `founder-ledger/${workspaceId}`, resource_type: "auto" },
       (err, result) => (err ? reject(err) : resolve(result))
     );
     stream.end(buffer);
   });
 }
 
-export function deleteReceipt(publicId) {
+export function deleteReceipt(publicId, resourceType = "image") {
   if (!publicId) return Promise.resolve();
-  return cloudinary.uploader.destroy(publicId).catch(() => {});
+  return cloudinary.uploader.destroy(publicId, { resource_type: resourceType }).catch(() => {});
 }

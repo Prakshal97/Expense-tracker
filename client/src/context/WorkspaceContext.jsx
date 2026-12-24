@@ -107,7 +107,9 @@ function computeLedger(members, transactions) {
   let totalContributed = 0;
   let totalWithdrawn = 0;
   let totalExpenses = 0;
+  let totalPayments = 0;
   const byCategory = {};
+  const byClient = {};
 
   transactions.forEach((t) => {
     if (t.type === "contribution") {
@@ -120,6 +122,10 @@ function computeLedger(members, transactions) {
       totalExpenses += t.amount;
       const cat = t.category || "Other";
       byCategory[cat] = (byCategory[cat] || 0) + t.amount;
+    } else if (t.type === "payment") {
+      totalPayments += t.amount;
+      const client = t.clientName || "Other";
+      byClient[client] = (byClient[client] || 0) + t.amount;
     }
   });
 
@@ -127,15 +133,18 @@ function computeLedger(members, transactions) {
     row.netCapital = row.contributed - row.withdrawn;
   });
 
-  const cashRemaining = totalContributed - totalWithdrawn - totalExpenses;
+  const netOperating = totalPayments - totalExpenses;
+  const cashRemaining = totalContributed - totalWithdrawn + netOperating;
 
   let exitTotalPayout = 0;
   const exitRows = Object.values(byMember).map((row) => {
     const ownership = row.member.ownershipPct;
     const expenseShare = ownership != null ? (ownership / 100) * totalExpenses : null;
-    const payout = expenseShare != null ? row.netCapital - expenseShare : null;
+    const paymentShare = ownership != null ? (ownership / 100) * totalPayments : null;
+    const operatingShare = ownership != null ? (ownership / 100) * netOperating : null;
+    const payout = operatingShare != null ? row.netCapital + operatingShare : null;
     if (payout != null) exitTotalPayout += payout;
-    return { ...row, ownership, expenseShare, payout };
+    return { ...row, ownership, expenseShare, paymentShare, operatingShare, payout };
   });
 
   const ownershipTotal = members.reduce((s, m) => s + (Number(m.ownershipPct) || 0), 0);
@@ -146,7 +155,9 @@ function computeLedger(members, transactions) {
     totalContributed,
     totalWithdrawn,
     totalExpenses,
+    totalPayments,
     byCategory,
+    byClient,
     cashRemaining,
     exitRows,
     exitTotalPayout,

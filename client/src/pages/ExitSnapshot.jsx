@@ -16,9 +16,12 @@ export default function ExitSnapshot() {
         <h1 className="font-display text-2xl font-semibold">Exit snapshot</h1>
         <p className="text-muted text-sm mt-1 max-w-2xl leading-relaxed">
           If you split the business today, here's a reasonable starting point. Each founder's suggested payout is{" "}
-          <b>(what they contributed − what they withdrew) − their ownership share of total expenses</b>. This is one
-          defensible method, not legal or tax advice — confirm the real split with your partnership agreement and an
-          accountant.
+          <b>
+            (what they contributed − what they withdrew) + their ownership share of (client payments received − total
+            expenses)
+          </b>
+          . This is one defensible method, not legal or tax advice — confirm the real split with your partnership
+          agreement and an accountant.
         </p>
       </div>
 
@@ -36,6 +39,7 @@ export default function ExitSnapshot() {
                     <th className="px-4 py-3 font-medium text-right">Contributed</th>
                     <th className="px-4 py-3 font-medium text-right">Withdrawn</th>
                     <th className="px-4 py-3 font-medium text-right">Net capital</th>
+                    <th className="px-4 py-3 font-medium text-right">Revenue share</th>
                     <th className="px-4 py-3 font-medium text-right">Expense share</th>
                     <th className="px-4 py-3 font-medium text-right">Suggested payout</th>
                   </tr>
@@ -53,6 +57,9 @@ export default function ExitSnapshot() {
                       <td className="px-4 py-3 text-right tabular">{money(row.contributed)}</td>
                       <td className="px-4 py-3 text-right tabular">{money(row.withdrawn)}</td>
                       <td className="px-4 py-3 text-right tabular">{money(row.netCapital)}</td>
+                      <td className="px-4 py-3 text-right tabular text-good">
+                        {row.paymentShare != null ? `+${money(row.paymentShare)}` : "—"}
+                      </td>
                       <td className="px-4 py-3 text-right tabular text-muted">
                         {row.expenseShare != null ? `\u2212${money(row.expenseShare)}` : "—"}
                       </td>
@@ -73,6 +80,7 @@ export default function ExitSnapshot() {
                     <td className="px-4 py-3 text-right tabular">{money(calc.totalContributed)}</td>
                     <td className="px-4 py-3 text-right tabular">{money(calc.totalWithdrawn)}</td>
                     <td className="px-4 py-3 text-right tabular">{money(calc.totalContributed - calc.totalWithdrawn)}</td>
+                    <td className="px-4 py-3 text-right tabular">{`+${money(calc.totalPayments)}`}</td>
                     <td className="px-4 py-3 text-right tabular">{`\u2212${money(calc.totalExpenses)}`}</td>
                     <td className="px-4 py-3 text-right tabular font-mono">{money(calc.exitTotalPayout)}</td>
                   </tr>

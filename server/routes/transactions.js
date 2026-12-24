@@ -10,8 +10,8 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    if (/^image\/(jpeg|png|webp|gif)$/.test(file.mimetype)) cb(null, true);
-    else cb(new Error("Receipts must be an image (JPEG, PNG, WebP or GIF)."));
+    if (/^image\/(jpeg|png|webp|gif)$/.test(file.mimetype) || file.mimetype === "application/pdf") cb(null, true);
+    else cb(new Error("Attachments must be an image (JPEG, PNG, WebP, GIF) or a PDF."));
   },
 });
 
@@ -27,6 +27,9 @@ function rowToTx(t) {
     date: t.date,
     note: t.note,
     receiptUrl: t.receipt_url || null,
+    receiptResourceType: t.receipt_resource_type || "image",
+    clientName: t.client_name || null,
+    invoiceNumber: t.invoice_number || null,
     recurring: !!t.recurring,
     createdBy: t.created_by,
     createdAt: t.created_at,
@@ -56,50 +59,59 @@ router.post(
     });
   },
   ah(async (req, res) => {
-    const { type, memberUserId, category, amount, date, note, recurring } = req.body;
+    const { type, memberUserId, category, amount, date, note, recurring, clientName, invoiceNumber } = req.body;
     const amt = Number(amount);
+    const unattributed = type === "expense" || type === "payment";
 
-    if (!["contribution", "withdrawal", "expense"].includes(type)) {
+    if (!["contribution", "withdrawal", "expense", "payment"].includes(type)) {
       return res.status(400).json({ error: "Invalid transaction type." });
     }
     if (!amt || amt <= 0) return res.status(400).json({ error: "Enter an amount greater than 0." });
     if (!date) return res.status(400).json({ error: "A date is required." });
-    if (type !== "expense" && !memberUserId) {
+    if (!unattributed && !memberUserId) {
       return res.status(400).json({ error: "A founder must be selected for a contribution or withdrawal." });
     }
+    if (type === "payment" && !String(clientName || "").trim()) {
+      return res.status(400).json({ error: "Enter who the payment was received from." });
+    }
     if (req.file && !cloudinaryConfigured) {
-      return res.status(500).json({ error: "Receipt uploads aren't configured on the server yet (missing Cloudinary keys)." });
+      return res.status(500).json({ error: "File uploads aren't configured on the server yet (missing Cloudinary keys)." });
     }
 
     let receiptUrl = null;
     let receiptPublicId = null;
+    let receiptResourceType = "image";
     if (req.file) {
       try {
         const result = await uploadReceipt(req.file.buffer, req.params.workspaceId);
         receiptUrl = result.secure_url;
         receiptPublicId = result.public_id;
+        receiptResourceType = result.resource_type || "image";
       } catch (uploadErr) {
         console.error("Cloudinary upload failed:", uploadErr);
-        return res.status(502).json({ error: `Couldn't upload the receipt: ${uploadErr?.message || "upload service error"}` });
+        return res.status(502).json({ error: `Couldn't upload the attachment: ${uploadErr?.message || "upload service error"}` });
       }
     }
 
     const id = nanoid();
     await run(
       `INSERT INTO transactions
-        (id, workspace_id, type, member_user_id, category, amount, date, note, receipt_url, receipt_public_id, recurring, created_by, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        (id, workspace_id, type, member_user_id, category, amount, date, note, receipt_url, receipt_public_id, receipt_resource_type, client_name, invoice_number, recurring, created_by, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [
         id,
         req.params.workspaceId,
         type,
-        type === "expense" ? null : memberUserId,
+        unattributed ? null : memberUserId,
         type === "expense" ? category || "Other" : null,
         amt,
         date,
         note || null,
         receiptUrl,
         receiptPublicId,
+        receiptResourceType,
+        type === "payment" ? clientName.trim() : null,
+        type === "payment" ? invoiceNumber || null : null,
         recurring === "true" || recurring === true ? 1 : 0,
         req.user.id,
         new Date().toISOString(),
@@ -120,7 +132,7 @@ router.delete(
       req.params.workspaceId,
     ]);
     if (!row) return res.status(404).json({ error: "Entry not found." });
-    if (row.receipt_public_id) await deleteReceipt(row.receipt_public_id);
+    if (row.receipt_public_id) await deleteReceipt(row.receipt_public_id, row.receipt_resource_type || "image");
     await run("DELETE FROM transactions WHERE id = ?", [row.id]);
     res.json({ ok: true });
   })
