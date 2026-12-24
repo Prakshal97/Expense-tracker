@@ -1,14 +1,18 @@
-import Database from "better-sqlite3";
+import { createClient } from "@libsql/client";
 import path from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const db = new Database(path.join(__dirname, "ledger.sqlite"));
 
-db.pragma("journal_mode = WAL");
-db.pragma("foreign_keys = ON");
+// With TURSO_DATABASE_URL set, connects to your free Turso cloud database.
+// Without it, falls back to a local file so development works with no setup.
+const db = createClient(
+  process.env.TURSO_DATABASE_URL
+    ? { url: process.env.TURSO_DATABASE_URL, authToken: process.env.TURSO_AUTH_TOKEN }
+    : { url: `file:${path.join(__dirname, "ledger.db")}` }
+);
 
-db.exec(`
+await db.executeMultiple(`
   CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -44,7 +48,8 @@ db.exec(`
     amount REAL NOT NULL,
     date TEXT NOT NULL,
     note TEXT,
-    receipt_path TEXT,
+    receipt_url TEXT,
+    receipt_public_id TEXT,
     recurring INTEGER NOT NULL DEFAULT 0,
     created_by TEXT NOT NULL,
     created_at TEXT NOT NULL
@@ -53,5 +58,21 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_tx_workspace ON transactions(workspace_id);
   CREATE INDEX IF NOT EXISTS idx_members_workspace ON memberships(workspace_id);
 `);
+
+// Thin helpers so routes read like the old synchronous better-sqlite3 calls, just awaited.
+export async function get(sql, args = []) {
+  const res = await db.execute({ sql, args });
+  return res.rows[0] || null;
+}
+export async function all(sql, args = []) {
+  const res = await db.execute({ sql, args });
+  return res.rows;
+}
+export async function run(sql, args = []) {
+  return db.execute({ sql, args });
+}
+export async function tx(statements) {
+  return db.batch(statements, "write");
+}
 
 export default db;
